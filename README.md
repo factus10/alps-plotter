@@ -2,7 +2,9 @@
 
 AlpsPlot emulates the little **Alps four-pen plotter mechanism**: the one inside the Commodore 1520, Atari 1020, Tandy/Radio Shack CGP-115, Oric MCP-40 and Sharp MZ-700, plus the narrower version in the Sharp CE-150 / Tandy PC-2. You run a BASIC program or type text, and AlpsPlot draws what the plotter would draw: ballpoint ink on a 4½″ roll, one pen stroke at a time. Turn on **Watch it plot** to see the carriage run along the rail and shuffle off to the left to change pens.
 
-Open `index.html` (no build step). It is a sibling of [Okifake](../okifake) and works the same way: settings on the left, Save PNG at the real printed size, and a command-line version.
+**Try it online: [factus10.github.io/alps-plotter](https://factus10.github.io/alps-plotter/)**
+
+Or open `index.html` from a local copy (no build step). It is a sibling of [Okifake](../okifake) and works the same way: settings on the left, Save PNG at the real printed size, and a command-line version.
 
 ## What it emulates
 
