@@ -4,7 +4,7 @@ AlpsPlot emulates the little **Alps four-pen plotter mechanism**: the one inside
 
 **Try it online: [factus10.github.io/alps-plotter](https://factus10.github.io/alps-plotter/)**
 
-Or open `index.html` from a local copy (no build step). It is a sibling of [Okifake](../okifake) and works the same way: settings on the left, Save PNG at the real printed size, and a command-line version.
+Or open `index.html` from a local copy (no build step). It is a sibling of [Okifake](https://github.com/factus10/okifake) and works the same way: settings on the left, Save PNG at the real printed size, and a command-line version.
 
 ## What it emulates
 
@@ -78,3 +78,7 @@ Best references: `samples/atari1020-wikipedia-print-example.jpg` (a full-colour 
 - MZ-700 `LINE %n` and CE-150 style dash lengths are assumed (n+1 steps); neither has been checked against a real print.
 - Whether the 1020/CGP glyphs differ in detail from the 1520's: the same font is used for all.
 - 1520 quote-mode underlining of control characters.
+
+## See also
+
+- [Okifake](https://github.com/factus10/okifake) ([try it online](https://factus10.github.io/okifake/)): the sibling project. It makes images and text look like printouts from the Okimate 10 and 20 thermal-transfer color printers.
