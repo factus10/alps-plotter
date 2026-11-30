@@ -411,7 +411,23 @@
   const kebab = k => k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
   function exportText() {
     const s = Object.assign(read(), { seed }), parts = ['node cli/alpsplot.mjs'];
-    parts.push(mode === 'text' ? '--text-file notes.txt' : mode === 'image' ? 'drawing.txt' : 'program.bas');
+    parts.push(mode === 'text' ? '--text-file notes.txt' : mode === 'image' ? '--image ' + (imgName && imgName !== 'test-picture' ? imgName : 'picture') + '.png' : 'program.bas');
+    if (mode === 'image') {
+      const t = traceOpts(s.machine);
+      for (const [k, def] of Object.entries(IM.DEFAULTS)) {
+        let v = t[k];
+        if (k === 'pens') { if (v.every(Boolean)) continue; parts.push('--pens ' + ['black', 'blue', 'green', 'red'].filter((_, i) => v[i]).join(',')); continue; }
+        if (k === 'width') { if (Math.round(v * A.STEP_MM) !== Math.round(def * A.STEP_MM)) parts.push('--width ' + Math.round(v * A.STEP_MM)); continue; }
+        if (v === undefined || v === def) continue;
+        if (typeof v === 'number') v = +v.toFixed(3);
+        if (v === def) continue;
+        // line-art settings only matter in that style, and area settings only in the other
+        const linesOnly = ['threshold', 'solid', 'prune', 'speck'], areasOnly = ['levels', 'spacing', 'outline', 'fill', 'smooth', 'paperBias'];
+        if ((t.mode === 'lines' && areasOnly.includes(k)) || (t.mode !== 'lines' && linesOnly.includes(k))) continue;
+        const name = k === 'mode' ? 'style' : kebab(k);
+        parts.push(typeof v === 'boolean' ? (v ? '--' + name : '--no-' + name) : `--${name} ${v}`);
+      }
+    }
     parts.push('-o plot.png');
     for (const [k, def] of Object.entries(A.DEFAULTS)) {
       if (!(k in s)) continue;
@@ -419,7 +435,7 @@
       if (v === def) continue;
       parts.push(typeof v === 'boolean' ? (v ? '--' + kebab(k) : '--no-' + kebab(k)) : `--${kebab(k)} ${v}`);
     }
-    return (mode === 'image' ? '# Tracing runs in this page: use "Edit as commands" and save the Program text as drawing.txt.\n' : '') + parts.join(' ');
+    return parts.join(' ');
   }
   const showExport = () => { $('exportText').value = exportText(); };
   $('copy').onclick = async () => {

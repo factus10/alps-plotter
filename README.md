@@ -69,7 +69,7 @@ The **Areas** style works best on pictures with large areas of flat colour. Thin
 
 For drawings, cartoons and diagrams, choose the **Line art** style instead. It draws each line once, along its middle, the way you'd trace it with a pen:
 
-1. Any cell darker or more colourful than the paper by the ink threshold counts as ink, in the pen nearest its colour. Tiny specks are dropped.
+1. Any cell darker or more colourful than the paper by the ink threshold counts as ink, in the pen nearest its colour. When a cell covers many pixels, as with a large scan, only its darkest quarter counts, so hairlines much thinner than a cell survive. Tiny specks are dropped.
 2. Strokes wider than the fill width, such as filled eyes or heavy lettering, are hatched solid and outlined.
 3. The rest is thinned to one-cell-wide centrelines (Zhang–Suen thinning, with the stair-step corners it leaves removed).
 4. The centrelines are walked into strokes from end to junction. Short side branches are dropped, and strokes that meet at a junction and carry straight on are joined, so a line crossing another is drawn in one go.
@@ -81,9 +81,21 @@ For drawings, cartoons and diagrams, choose the **Line art** style instead. It d
 node cli/alpsplot.mjs demos/c1520-circles.bas -o circles.png --power-on
 node cli/alpsplot.mjs demos/a1020-sine.bas -o sine.png --machine a1020 --pen-wear 0.6
 node cli/alpsplot.mjs --text "HELLO {red}WORLD" -o hello.png
+node cli/alpsplot.mjs --image cat.png --style lines -o cat-plot.png --save-commands cat.txt
 ```
 
-The options are the page's settings in kebab-case. **Command line** on the page writes the current ones out for you.
+The options are the page's settings in kebab-case. **Command line** on the page writes the current ones out for you, including the image settings.
+
+`--image` traces a picture as the Image tab does. The image options are:
+- `--style areas|lines`
+- `--width` in mm
+- `--cell 1–4` for detail
+- `--pens black,red`
+- the other Image tab settings in kebab-case, such as `--threshold 40` or `--outline black`
+
+`--save-commands` writes the traced drawing as plot commands, which the CLI can plot again later or you can edit.
+
+The CLI reads PNG (any kind) and PPM itself, with no dependencies. For JPEG, GIF, WebP and other formats it converts the file first with whichever of `sips` (built into macOS), ImageMagick or ffmpeg it finds.
 
 ## The corpus
 

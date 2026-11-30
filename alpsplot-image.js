@@ -43,15 +43,26 @@
   // Area-average the image onto the analysis grid, with tone adjustments.
   function resample(img, gw, gh, o) {
     const { width: W, height: H, data } = img;
-    const out = new Float32Array(gw * gh * 3);
+    const out = new Float32Array(gw * gh * 3), px = [], darkest = o.mode === 'lines';
     for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
       const x0 = Math.floor(gx * W / gw), x1 = Math.max(x0 + 1, Math.floor((gx + 1) * W / gw));
       const y0 = Math.floor(gy * H / gh), y1 = Math.max(y0 + 1, Math.floor((gy + 1) * H / gh));
       let r = 0, g = 0, b = 0, n = 0;
+      px.length = 0;
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         const i = (y * W + x) * 4, a = data[i + 3] / 255;
         // transparent pixels read as paper
-        r += data[i] * a + PAPER[0] * (1 - a); g += data[i + 1] * a + PAPER[1] * (1 - a); b += data[i + 2] * a + PAPER[2] * (1 - a); n++;
+        const pr = data[i] * a + PAPER[0] * (1 - a), pg = data[i + 1] * a + PAPER[1] * (1 - a), pb = data[i + 2] * a + PAPER[2] * (1 - a);
+        if (darkest) px.push([pr + pg + pb, pr, pg, pb]);
+        else { r += pr; g += pg; b += pb; n++; }
+      }
+      if (darkest) {
+        // line art: average only the darkest quarter, so a hairline much thinner than a cell survives
+        px.sort((p, q) => p[0] - q[0]);
+        // (only when a cell spans many pixels; at about a pixel per cell nothing is lost by averaging)
+        const k = px.length < 9 ? px.length : Math.ceil(px.length / 4);
+        for (let m = 0; m < k; m++) { r += px[m][1]; g += px[m][2]; b += px[m][3]; }
+        n = k;
       }
       r /= n; g /= n; b /= n;
       const l = 0.299 * r + 0.587 * g + 0.114 * b;
