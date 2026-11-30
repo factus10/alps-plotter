@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlpsPlot — four-pen plotter emulator</title>
+<style>
+  :root {
+    --bg: #e9e6df; --panel: #f7f5f0; --ink: #222; --muted: #6b665c; --line: #d3cec3;
+    --k: #343030; --b: #3238a0; --g: #1e684c; --r: #da2c4c; --stage: #8d877b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1b19; --panel: #262522; --ink: #ece8df; --muted: #a49d90; --line: #3a3833; --stage: #121110; --k: #ece8df; --b: #7e86ff; --g: #4fc08f; --r: #ff6680; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 13px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 16px 24px; }
+  h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: 0.08em; }
+  h1 .k { color: var(--k); } h1 .b { color: var(--b); } h1 .g { color: var(--g); } h1 .r { color: var(--r); }
+  .sub { color: var(--muted); margin: 0 0 12px; font-size: 11px; }
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 10px 0 0; padding: 10px 0 0; }
+  legend { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); padding: 0 6px 0 0; }
+  label { display: block; margin: 7px 0 2px; }
+  label .v { float: right; color: var(--muted); }
+  select, input[type=range] { width: 100%; }
+  select { font: inherit; padding: 3px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+  .check { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  button { font: inherit; padding: 6px 10px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #status { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #log { color: #b3261e; padding: 0 12px; background: var(--panel); white-space: pre-wrap; }
+  #log:empty { display: none; }
+  .stage { flex: 1; overflow: auto; background: var(--stage); padding: 24px; }
+  .paper { position: relative; margin: 0 auto; width: max-content; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+  .paper canvas { display: block; }
+  #pen { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .stage.fit .paper { width: calc(min(100%, 640px) * var(--frac, 1)); cursor: zoom-in; }
+  .stage.fit .paper canvas { width: 100%; }
+  .stage:not(.fit) .paper { cursor: zoom-out; }
+  .stage.fit #pen { width: 100%; height: 100%; }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .hint code { color: var(--ink); }
+  .tabs { display: flex; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; }
+  .tabs button[aria-selected=true] { background: var(--ink); color: var(--panel); }
+  textarea { width: 100%; font: 12px/1.35 ui-monospace, "SF Mono", Menlo, monospace; padding: 6px; resize: vertical;
+    background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; white-space: pre; }
+  #exportText { white-space: pre-wrap; word-break: break-all; }
+  body.mode-text .program-only, body.mode-program .text-only { display: none; }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; height: auto; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    .stage { min-height: 70vh; }
+  }
+</style>
+</head>
+<body class="mode-program">
+<div class="app">
+  <aside>
+    <h1><span class="k">A</span><span class="b">L</span><span class="g">P</span><span class="r">S</span>PLOT</h1>
+    <p class="sub">The four-pen plotter in the Commodore 1520, Atari 1020, Tandy CGP-115, Sharp MZ-700 and CE-150: run the program, watch the pens draw.</p>
+
+    <div class="tabs" role="tablist">
+      <button id="tab-program" role="tab" aria-selected="true">Program</button>
+      <button id="tab-text" role="tab" aria-selected="false">Text</button>
+    </div>
+
+    <div class="program-only">
+      <label>Demo <select id="demo"><option value="">— choose a demo —</option></select></label>
+      <textarea id="program" rows="14" spellcheck="false"></textarea>
+      <p class="hint">BASIC with line numbers runs as it would on the machine: <code>PRINT#</code> to the 1520's secondary
+        addresses, <code>PRINT #</code>/<code>LPRINT</code> to the 1020 and CGP-115,
+        <code>LINE</code>/<code>MOVE</code>/<code>GPRINT</code>/<code>CIRCLE</code> on the MZ-700, <code>GRAPH</code>/<code>LINE</code>/<code>GLCURSOR</code>/<code>CSIZE</code> on the CE-150. Without line numbers, each line is a plot
+        command (<code>M D R J I H C L S Q P X</code>) or <code>T</code> text. Use <code>{ESC}</code> or <code>{CTRL-G}</code>
+        for control codes and <code>π</code> or <code>{PI}</code> for pi.</p>
+    </div>
+
+    <div class="text-only">
+      <textarea id="text" rows="10" spellcheck="false"></textarea>
+      <p class="hint">Pens: <code>{black}</code> <code>{blue}</code> <code>{green}</code> <code>{red}</code>.
+        Size: <code>{size=2}</code> (1 = 80 columns, 2 = 40, 4 = 20, 8 = 10) or <code>{cols=40}</code>. Dashes: <code>{dash=3}</code>.</p>
+      <div class="row"><button id="sampletext">Sample text</button></div>
+    </div>
+
+    <fieldset><legend>Plotter</legend>
+      <label>Machine <select id="machine"></select></label>
+      <div class="check"><input id="powerOn" type="checkbox"><label for="powerOn" style="margin:0">Power-on test squares</label></div>
+      <label>Paper <select id="paper"></select></label>
+    </fieldset>
+
+    <fieldset><legend>Pens</legend>
+      <label>Line width <span class="v" id="lineWidth-v"></span><input id="lineWidth" type="range" min="0.12" max="0.5" step="0.01"></label>
+      <label>Pen wear <span class="v" id="penWear-v"></span><input id="penWear" type="range" min="0" max="1" step="0.05"></label>
+      <label>Skipping <span class="v" id="skip-v"></span><input id="skip" type="range" min="0" max="1" step="0.05"></label>
+      <label>Ink variation <span class="v" id="inkVariation-v"></span><input id="inkVariation" type="range" min="0" max="1" step="0.05"></label>
+      <label>Pen-down blob <span class="v" id="blob-v"></span><input id="blob" type="range" min="0" max="1.5" step="0.05"></label>
+    </fieldset>
+
+    <fieldset><legend>Mechanics</legend>
+      <label>Motor steps <span class="v" id="stairs-v"></span><input id="stairs" type="range" min="0" max="1.5" step="0.05"></label>
+      <label>Carriage wobble <span class="v" id="wobble-v"></span><input id="wobble" type="range" min="0" max="2" step="0.05"></label>
+      <label>Backlash (steps) <span class="v" id="backlash-v"></span><input id="backlash" type="range" min="0" max="3" step="0.1"></label>
+      <label>Paper slip <span class="v" id="slip-v"></span><input id="slip" type="range" min="0" max="3" step="0.1"></label>
+      <label>Pen offset (steps) <span class="v" id="penOffset-v"></span><input id="penOffset" type="range" min="0" max="3" step="0.1"></label>
+      <label>Paper roughness × <span class="v" id="roughness-v"></span><input id="roughness" type="range" min="0" max="2.5" step="0.05"></label>
+      <label>Age <span class="v" id="age-v"></span><input id="age" type="range" min="0" max="1" step="0.05"></label>
+    </fieldset>
+
+    <fieldset><legend>Output</legend>
+      <label>Resolution
+        <select id="ppi"><option value="150">150 ppi (fast)</option><option value="300">300 ppi</option><option value="600">600 ppi (slow)</option></select></label>
+      <div class="check"><input id="animate" type="checkbox"><label for="animate" style="margin:0">Watch it plot</label></div>
+      <label>Speed <span class="v" id="speed-v"></span><input id="speed" type="range" min="0" max="7" step="1"></label>
+      <div class="row">
+        <button id="print" class="primary">Plot</button>
+        <button id="reseed">New quirks</button>
+        <button id="download">Save PNG</button>
+      </div>
+      <div class="row"><button id="reset">Reset settings</button></div>
+      <p class="hint">Click the paper to switch between fit and actual size. Saved PNGs carry their print resolution, so other programs size them as the real 4½″ strip.</p>
+    </fieldset>
+
+    <fieldset><legend>Command line</legend>
+      <textarea id="exportText" rows="3" readonly spellcheck="false"></textarea>
+      <div class="row"><button id="copy">Copy</button></div>
+      <p class="hint">The same engine runs in Node: <code>node cli/alpsplot.mjs</code>. Only settings that differ from the defaults are listed.</p>
+    </fieldset>
+  </aside>
+
+  <main>
+    <div class="bar"><span id="status">Ready.</span></div>
+    <div id="log"></div>
+    <div class="stage fit" id="stage"><div class="paper" id="paperBox"><canvas id="out" width="10" height="10"></canvas><canvas id="pen" width="10" height="10"></canvas></div></div>
+  </main>
+</div>
+
+<script src="alpsplot-font.js"></script>
+<script src="alpsplot.js"></script>
+<script src="demos.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const A = window.AlpsPlot, DEMOS = window.ALPS_DEMOS || [];
+  const STORE = 'alpsplot-settings-v1';
+  const SPEEDS = [1, 2, 5, 10, 20, 50, 100, 400];
+  let seed = 1982, job = null, timer = 0, mode = 'program', lastInfo = null;
+
+  for (const [k, m] of Object.entries(A.MACHINES)) $('machine').add(new Option(m.name, k));
+  for (const [k, p] of Object.entries(A.PAPERS)) $('paper').add(new Option(p.name, k));
+  for (const d of DEMOS) $('demo').add(new Option(d.title, d.id));
+
+  const ranges = ['lineWidth', 'penWear', 'skip', 'inkVariation', 'blob', 'stairs', 'wobble', 'backlash', 'slip', 'penOffset', 'roughness', 'age', 'speed'];
+  const selects = ['machine', 'paper', 'ppi'];
+  const checks = ['powerOn', 'animate'];
+  const fmt = { lineWidth: v => (+v).toFixed(2) + ' mm', speed: v => '×' + SPEEDS[+v] + (SPEEDS[+v] === 1 ? ' (real time)' : ''),
+    backlash: v => (+v).toFixed(1), slip: v => (+v).toFixed(1), penOffset: v => (+v).toFixed(1) };
+  const UI_DEFAULTS = { speed: 3, animate: true };
+
+  function apply(s) {
+    for (const k of ranges) if (s[k] !== undefined) $(k).value = s[k];
+    for (const k of selects) if (s[k] !== undefined) $(k).value = String(s[k]);
+    for (const k of checks) if (s[k] !== undefined) $(k).checked = !!s[k];
+    labels();
+  }
+  function labels() { for (const k of ranges) $(k + '-v').textContent = (fmt[k] || (v => (+v).toFixed(2)))($(k).value); }
+  function read() {
+    const s = {};
+    for (const k of ranges) s[k] = +$(k).value;
+    for (const k of selects) s[k] = k === 'ppi' ? +$(k).value : $(k).value;
+    for (const k of checks) s[k] = $(k).checked;
+    return s;
+  }
+  apply(Object.assign({}, A.DEFAULTS, UI_DEFAULTS));
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved) { apply(saved); seed = saved.seed || seed; } } catch (e) {}
+
+  // ---- the pen carriage drawn over the paper while plotting
+  const penCanvas = $('pen'), penCtx = penCanvas.getContext('2d');
+  const PEN_CSS = ['#2a2626', '#2f37b0', '#1b7350', '#e0284e'];
+  function drawPen(st) {
+    penCtx.clearRect(0, 0, penCanvas.width, penCanvas.height);
+    if (st.done) return;
+    const k = st.pxmm, x = st.x, y = st.y;
+    // carriage rail across the paper at the pen's line
+    penCtx.fillStyle = 'rgba(70,70,80,0.16)'; penCtx.fillRect(0, y - 1.5 * k, penCanvas.width, 3 * k);
+    // carriage block and pen tip
+    penCtx.fillStyle = 'rgba(60,60,66,0.55)'; penCtx.fillRect(x - 3 * k, y - 4 * k, 6 * k, 8 * k);
+    penCtx.beginPath(); penCtx.arc(x, y, (st.down ? 0.9 : 1.4) * k, 0, 7);
+    penCtx.fillStyle = PEN_CSS[st.pen]; penCtx.fill();
+    if (!st.down) { penCtx.lineWidth = 0.3 * k; penCtx.strokeStyle = 'white'; penCtx.stroke(); }
+    // keep the pen in view
+    const stage = $('stage'), scale = $('out').getBoundingClientRect().height / $('out').height;
+    const py = y * scale + $('paperBox').offsetTop;
+    if (py < stage.scrollTop + 60 || py > stage.scrollTop + stage.clientHeight - 60) stage.scrollTop = py - stage.clientHeight / 2;
+  }
+
+  async function go(forceAnimate) {
+    if (job) job.cancelled = true;
+    const my = job = { cancelled: false };
+    const s = read();
+    showExport();
+    try { localStorage.setItem(STORE, JSON.stringify(Object.assign({}, s, { seed, mode, program: $('program').value, text: $('text').value }))); } catch (e) {}
+    const animate = forceAnimate && s.animate;
+    $('print').disabled = true;
+    const t0 = performance.now();
+    const opts = Object.assign({}, s, { seed });
+    const src = mode === 'text' ? { kind: 'text', source: $('text').value } : { kind: 'program', source: $('program').value };
+    try {
+      const res = await A.render(src, opts, $('out'), {
+        progress: m => { if (job === my) $('status').textContent = m; },
+        animate: animate ? { speed: SPEEDS[s.speed] } : null,
+        signal: my,
+        onPen: st => { if (job === my) drawPen(st); },
+      });
+      if (job === my) {
+        penCanvas.width = res.W; penCanvas.height = res.H;
+        lastInfo = res;
+        $('paperBox').style.setProperty('--frac', A.MACHINES[s.machine].paperMm / A.PAPER_MM);
+        $('log').textContent = res.log.join('\n');
+        $('status').textContent = `${Math.round(res.lenMm)} mm of paper · ${res.moves.toLocaleString()} pen moves · ${A.fmtTime(res.seconds)} on the real plotter · rendered in ${Math.round(performance.now() - t0)} ms`;
+      }
+    } catch (e) { console.error(e); $('status').textContent = 'Error: ' + e.message; }
+    if (job === my) { $('print').disabled = false; job = null; }
+  }
+  // size the pen overlay as soon as the paper canvas is sized
+  new MutationObserver(() => { if (penCanvas.width !== $('out').width || penCanvas.height !== $('out').height) { penCanvas.width = $('out').width; penCanvas.height = $('out').height; } })
+    .observe($('out'), { attributes: true, attributeFilter: ['width', 'height'] });
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => go(false), 300); };
+
+  for (const k of ranges) $(k).addEventListener('input', () => { labels(); if (k !== 'speed') later(); });
+  for (const k of selects) $(k).addEventListener('change', later);
+  $('powerOn').addEventListener('change', later);
+  $('print').onclick = () => go(true);
+  $('reseed').onclick = () => { seed = (Math.random() * 1e9) | 0; go(false); };
+  $('reset').onclick = () => { apply(Object.assign({}, A.DEFAULTS, UI_DEFAULTS)); seed = 1982; go(false); };
+  $('stage').onclick = e => { if (e.target.closest('.paper')) $('stage').classList.toggle('fit'); };
+
+  // ---- settings as a command line
+  const kebab = k => k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+  function exportText() {
+    const s = Object.assign(read(), { seed }), parts = ['node cli/alpsplot.mjs'];
+    parts.push(mode === 'text' ? '--text-file notes.txt' : 'program.bas');
+    parts.push('-o plot.png');
+    for (const [k, def] of Object.entries(A.DEFAULTS)) {
+      if (!(k in s)) continue;
+      let v = s[k]; if (typeof v === 'number') v = +v.toFixed(3);
+      if (v === def) continue;
+      parts.push(typeof v === 'boolean' ? (v ? '--' + kebab(k) : '--no-' + kebab(k)) : `--${kebab(k)} ${v}`);
+    }
+    return parts.join(' ');
+  }
+  const showExport = () => { $('exportText').value = exportText(); };
+  $('copy').onclick = async () => {
+    showExport();
+    try { await navigator.clipboard.writeText($('exportText').value); } catch (e) { $('exportText').select(); document.execCommand('copy'); }
+    $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
+  };
+
+  // ---- PNG with a pHYs chunk so the saved file knows its print resolution
+  const CRC = new Int32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c; }
+  function withPhys(buf, ppi) {
+    const src = new Uint8Array(buf), chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+    const ppm = Math.round(ppi / 0.0254);
+    dv.setUint32(0, 9); chunk.set([112, 72, 89, 115], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+    let c = -1; for (let i = 4; i < 17; i++) c = CRC[(c ^ chunk[i]) & 255] ^ (c >>> 8);
+    dv.setUint32(17, (c ^ -1) >>> 0);
+    const out = new Uint8Array(src.length + 21);
+    out.set(src.subarray(0, 33)); out.set(chunk, 33); out.set(src.subarray(33), 54);
+    return out;
+  }
+  $('download').onclick = () => {
+    const ppi = lastInfo ? lastInfo.ppi : +$('ppi').value;
+    $('out').toBlob(async b => {
+      const blob = new Blob([withPhys(await b.arrayBuffer(), ppi)], { type: 'image/png' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      const d = DEMOS.find(x => x.id === $('demo').value);
+      a.download = (mode === 'program' && d ? d.id : 'alpsplot') + '.png'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, 'image/png');
+  };
+
+  // ---- program / text
+  const SAMPLE_TEXT = [
+    '{size=4}{blue}DEAR DIARY',
+    '{size=2}{black}Dad brought home the printer-plotter',
+    'today. It draws every letter with a tiny',
+    'ballpoint pen, one stroke at a time, and',
+    'changes colour by shuffling the carriage',
+    'off to the left.',
+    '',
+    '{red}RED {green}GREEN {blue}BLUE {black}BLACK',
+    '',
+    '{size=1}80 columns is tiny, but a whole BASIC listing fits across.',
+    '{size=2}{green}10 PRINT "HELLO"',
+    '20 GOTO 10',
+  ].join('\n');
+  $('demo').onchange = () => {
+    const d = DEMOS.find(x => x.id === $('demo').value); if (!d) return;
+    $('program').value = d.source;
+    if (d.machine) $('machine').value = d.machine;
+    go(true);
+  };
+  function setMode(m) {
+    mode = m;
+    document.body.className = 'mode-' + m;
+    $('tab-program').setAttribute('aria-selected', m === 'program');
+    $('tab-text').setAttribute('aria-selected', m === 'text');
+  }
+  $('tab-program').onclick = () => { setMode('program'); go(false); };
+  $('tab-text').onclick = () => { setMode('text'); go(false); };
+  $('program').addEventListener('input', later);
+  $('text').addEventListener('input', later);
+  $('sampletext').onclick = () => { $('text').value = SAMPLE_TEXT; go(true); };
+
+  const first = DEMOS.find(d => d.id === 'c1520-circles') || DEMOS[0];
+  $('program').value = (saved && typeof saved.program === 'string' && saved.program.trim()) ? saved.program : (first ? first.source : '');
+  if (!saved && first) { $('demo').value = first.id; $('machine').value = first.machine || 'c1520'; }
+  $('text').value = (saved && typeof saved.text === 'string' && saved.text.trim()) ? saved.text : SAMPLE_TEXT;
+  setMode(saved && saved.mode === 'text' ? 'text' : 'program');
+  go(true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "alpsplot", "runtimeExecutable": "/usr/bin/python3", "runtimeArgs": ["-m", "http.server", "8193", "-d", "/Users/david/Documents/github/alps-plotter"], "cwd": "/Users/david/Documents/github/alps-plotter", "port": 8193, "autoPort": false }
+  ]
+}

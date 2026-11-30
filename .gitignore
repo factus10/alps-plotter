@@ -1,0 +1,4 @@
+# Third-party scans kept locally for reference (large, and not ours to publish)
+manuals/
+.DS_Store
+node_modules/

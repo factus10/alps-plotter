@@ -1,0 +1,10 @@
+{
+  "name": "alpsplot",
+  "version": "0.1.0",
+  "description": "Emulates the Alps four-pen plotter (Commodore 1520, Atari 1020, Tandy CGP-115): BASIC in, ballpoint plot out",
+  "type": "commonjs",
+  "main": "alpsplot.js",
+  "bin": { "alpsplot": "cli/alpsplot.mjs" },
+  "engines": { "node": ">=18" },
+  "private": true
+}

@@ -1,0 +1,21 @@
+# Plot commands typed straight to the plotter, one per line (Atari 1020 / CGP-115 letters).
+# M x,y move   D x,y draw   R x,y / J x,y relative move / draw   I set origin   H home
+# C n pen 0-3   L n dash 0-15   S n size 0-63   Q n direction 0-3   P text   X p,step,n axis
+# T text  prints a line of text in text mode.
+T BOX AND DIAGONALS
+M40,-30
+I
+C1
+D400,0;400,-300;0,-300;0,0
+C3
+L2
+D400,-300
+M0,-300
+L5
+D400,0
+L0
+C2
+S3
+M108,-140
+PHELLO
+M0,-330
