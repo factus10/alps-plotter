@@ -53,6 +53,7 @@
     background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; white-space: pre; }
   #exportText { white-space: pre-wrap; word-break: break-all; }
   body:not(.mode-program) .program-only, body:not(.mode-text) .text-only, body:not(.mode-image) .image-only { display: none; }
+  body.img-lines .areas-only, body:not(.img-lines) .lines-only { display: none; }
   #drop { border: 1px dashed var(--muted); border-radius: 6px; padding: 10px; text-align: center; color: var(--muted); cursor: pointer; }
   #drop.over { border-color: var(--r); color: var(--r); }
   .pens { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
@@ -96,8 +97,11 @@
     <div class="image-only">
       <div id="drop">Drop, paste or <u>choose</u> an image<input id="file" type="file" accept="image/*" hidden></div>
       <div class="row"><button id="testpic">Test picture</button><button id="toCommands">Edit as commands</button></div>
-      <p class="hint">The picture is reduced to the four pens: each area takes the pen nearest its colour (greys and very dark colours take black), is hatched more closely and then crossed as it gets darker, and is outlined. Pale areas stay bare paper. <b>Edit as commands</b> puts the drawing in the Program tab as plot commands.</p>
+      <p class="hint lines-only">Line art is traced along the middle of each line, so every line is drawn once, in the pen nearest its colour. Strokes wider than the fill width are filled solid and outlined instead. <b>Edit as commands</b> puts the drawing in the Program tab as plot commands.</p>
+      <p class="hint areas-only">The picture is reduced to the four pens: each area takes the pen nearest its colour (greys and very dark colours take black), is hatched more closely and then crossed as it gets darker, and is outlined. Pale areas stay bare paper. <b>Edit as commands</b> puts the drawing in the Program tab as plot commands.</p>
       <fieldset><legend>Drawing</legend>
+        <label>Style
+          <select id="imgMode"><option value="areas">Areas · hatched and outlined</option><option value="lines">Line art · follow the lines</option></select></label>
         <label>Width <span class="v" id="imgWidth-v"></span><input id="imgWidth" type="range" min="20" max="96" step="1"></label>
         <label>Detail
           <select id="imgCell"><option value="1">Fine (0.2 mm)</option><option value="2">Normal (0.4 mm)</option><option value="3">Coarse (0.6 mm)</option><option value="4">Chunky (0.8 mm)</option></select></label>
@@ -105,15 +109,19 @@
           <label><input type="checkbox" id="pen0"> black</label><label><input type="checkbox" id="pen1"> blue</label>
           <label><input type="checkbox" id="pen2"> green</label><label><input type="checkbox" id="pen3"> red</label>
         </div>
-        <div class="check"><input id="imgFill" type="checkbox"><label for="imgFill" style="margin:0">Hatch the areas</label></div>
-        <label>Shades per pen
+        <label class="lines-only">Ink threshold <span class="v" id="imgThresh-v"></span><input id="imgThresh" type="range" min="5" max="70" step="1"></label>
+        <label class="lines-only">Fill strokes wider than <span class="v" id="imgSolid-v"></span><input id="imgSolid" type="range" min="0" max="30" step="1"></label>
+        <label class="lines-only">Drop side branches under <span class="v" id="imgPrune-v"></span><input id="imgPrune" type="range" min="0" max="20" step="1"></label>
+        <label class="lines-only">Drop specks under <span class="v" id="imgSpeck-v"></span><input id="imgSpeck" type="range" min="1" max="40" step="1"></label>
+        <div class="check areas-only"><input id="imgFill" type="checkbox"><label for="imgFill" style="margin:0">Hatch the areas</label></div>
+        <label class="areas-only">Shades per pen
           <select id="imgLevels"><option value="1">1 · single hatch</option><option value="2">2 · single, crossed</option><option value="3">3 · single, double, crossed</option></select></label>
-        <label>Hatch spacing <span class="v" id="imgSpacing-v"></span><input id="imgSpacing" type="range" min="3" max="14" step="1"></label>
-        <label>Outlines
+        <label class="areas-only">Hatch spacing <span class="v" id="imgSpacing-v"></span><input id="imgSpacing" type="range" min="3" max="14" step="1"></label>
+        <label class="areas-only">Outlines
           <select id="imgOutline"><option value="own">In each area's pen</option><option value="black">All in black</option><option value="none">None</option></select></label>
-        <label>Clean-up <span class="v" id="imgSmooth-v"></span><input id="imgSmooth" type="range" min="0" max="5" step="1"></label>
+        <label class="areas-only">Clean-up <span class="v" id="imgSmooth-v"></span><input id="imgSmooth" type="range" min="0" max="5" step="1"></label>
         <label>Colour vs black <span class="v" id="imgColor-v"></span><input id="imgColor" type="range" min="0.3" max="3" step="0.1"></label>
-        <label>Leave pale areas blank <span class="v" id="imgPaper-v"></span><input id="imgPaper" type="range" min="0" max="25" step="1"></label>
+        <label class="areas-only">Leave pale areas blank <span class="v" id="imgPaper-v"></span><input id="imgPaper" type="range" min="0" max="25" step="1"></label>
         <label>Brightness <span class="v" id="imgBright-v"></span><input id="imgBright" type="range" min="-0.4" max="0.4" step="0.02"></label>
         <label>Contrast <span class="v" id="imgContrast-v"></span><input id="imgContrast" type="range" min="0.5" max="2" step="0.05"></label>
         <label>Saturation <span class="v" id="imgSat-v"></span><input id="imgSat" type="range" min="0" max="2.5" step="0.05"></label>
@@ -267,26 +275,31 @@
   const IM = window.AlpsImage, ID = IM.DEFAULTS;
   const IMG_DEF = { imgWidth: Math.round(ID.width * A.STEP_MM), imgCell: ID.cell, imgLevels: ID.levels, imgSpacing: ID.spacing,
     imgOutline: ID.outline, imgFill: ID.fill, imgSmooth: ID.smooth, imgColor: ID.colorWeight, imgPaper: ID.paperBias,
-    imgBright: ID.brightness, imgContrast: ID.contrast, imgSat: ID.saturation, pen0: true, pen1: true, pen2: true, pen3: true };
-  const imgRanges = ['imgWidth', 'imgSpacing', 'imgSmooth', 'imgColor', 'imgPaper', 'imgBright', 'imgContrast', 'imgSat'];
-  const imgSelects = ['imgCell', 'imgLevels', 'imgOutline'], imgChecks = ['imgFill', 'pen0', 'pen1', 'pen2', 'pen3'];
+    imgBright: ID.brightness, imgContrast: ID.contrast, imgSat: ID.saturation,
+    imgMode: ID.mode, imgThresh: ID.threshold, imgSolid: ID.solid, imgPrune: ID.prune, imgSpeck: ID.speck, pen0: true, pen1: true, pen2: true, pen3: true };
+  const imgRanges = ['imgWidth', 'imgSpacing', 'imgSmooth', 'imgColor', 'imgPaper', 'imgBright', 'imgContrast', 'imgSat',
+    'imgThresh', 'imgSolid', 'imgPrune', 'imgSpeck'];
+  const imgSelects = ['imgCell', 'imgLevels', 'imgOutline', 'imgMode'], imgChecks = ['imgFill', 'pen0', 'pen1', 'pen2', 'pen3'];
   const imgFmt = { imgWidth: v => v + ' mm', imgSpacing: v => (v * 0.2).toFixed(1) + ' mm', imgSmooth: v => v, imgPaper: v => v,
-    imgColor: v => (+v).toFixed(1) };
+    imgColor: v => (+v).toFixed(1), imgThresh: v => v, imgSolid: v => (+v ? (v * 0.2).toFixed(1) + ' mm' : 'never'),
+    imgPrune: v => (v * 0.2).toFixed(1) + ' mm', imgSpeck: v => v + (+v === 1 ? ' cell' : ' cells') };
   function imgApply(o) {
     for (const k of imgRanges) if (o[k] !== undefined) $(k).value = o[k];
     for (const k of imgSelects) if (o[k] !== undefined) $(k).value = String(o[k]);
     for (const k of imgChecks) if (o[k] !== undefined) $(k).checked = !!o[k];
     for (const k of imgRanges) $(k + '-v').textContent = (imgFmt[k] || (v => (+v).toFixed(2)))($(k).value);
+    document.body.classList.toggle('img-lines', $('imgMode').value === 'lines');
   }
   function imgRead() {
-    const o = {}; for (const k of imgRanges) o[k] = +$(k).value; for (const k of imgSelects) o[k] = k === 'imgOutline' ? $(k).value : +$(k).value;
+    const o = {}; for (const k of imgRanges) o[k] = +$(k).value; for (const k of imgSelects) o[k] = k === 'imgOutline' || k === 'imgMode' ? $(k).value : +$(k).value;
     for (const k of imgChecks) o[k] = $(k).checked; return o;
   }
   function traceOpts(machine) {
     const v = imgRead();
     return { width: v.imgWidth / A.STEP_MM, cell: v.imgCell, levels: v.imgLevels, spacing: v.imgSpacing, outline: v.imgOutline,
       fill: v.imgFill, smooth: v.imgSmooth, colorWeight: v.imgColor, paperBias: v.imgPaper, brightness: v.imgBright,
-      contrast: v.imgContrast, saturation: v.imgSat, pens: [v.pen0, v.pen1, v.pen2, v.pen3], plotW: A.MACHINES[machine].plotW };
+      contrast: v.imgContrast, saturation: v.imgSat,
+      mode: v.imgMode, threshold: v.imgThresh, solid: v.imgSolid, prune: v.imgPrune, speck: v.imgSpeck, pens: [v.pen0, v.pen1, v.pen2, v.pen3], plotW: A.MACHINES[machine].plotW };
   }
   imgApply(Object.assign({}, IMG_DEF, saved && saved.img));
   let imgData = null, imgName = '', lastTrace = null;
@@ -304,6 +317,33 @@
     img.onload = () => { setImage(img, (blob.name || '').replace(/\.[^.]+$/, '')); URL.revokeObjectURL(img.src); };
     img.src = URL.createObjectURL(blob);
   }
+  // A line drawing for the line-art style: outlines in black, a few coloured lines, a solid patch and lettering.
+  function testLineArt() {
+    const c = document.createElement('canvas'); c.width = 400; c.height = 300;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 300);
+    x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#111'; x.lineWidth = 3;
+    // a cat
+    x.beginPath(); x.ellipse(150, 190, 70, 60, 0, 0, 7); x.stroke();
+    x.beginPath(); x.arc(150, 105, 42, 0, 7); x.stroke();
+    x.beginPath(); x.moveTo(116, 82); x.lineTo(112, 44); x.lineTo(138, 66); x.moveTo(162, 66); x.lineTo(188, 44); x.lineTo(184, 82); x.stroke();
+    x.beginPath(); x.moveTo(220, 205); x.bezierCurveTo(290, 200, 280, 120, 250, 130); x.stroke();
+    x.fillStyle = '#111'; for (const ex of [134, 166]) { x.beginPath(); x.arc(ex, 100, 6, 0, 7); x.fill(); }
+    x.beginPath(); x.moveTo(144, 114); x.lineTo(156, 114); x.lineTo(150, 121); x.closePath(); x.fill();
+    x.lineWidth = 1.5; x.beginPath();
+    for (const s of [-1, 1]) { x.moveTo(150 + s * 14, 118); x.lineTo(150 + s * 48, 110); x.moveTo(150 + s * 14, 122); x.lineTo(150 + s * 48, 126); }
+    x.stroke();
+    // a red ball of wool and a blue string, a green plant
+    x.strokeStyle = '#d0263c'; x.lineWidth = 3; x.beginPath(); x.arc(310, 235, 30, 0, 7); x.stroke();
+    x.lineWidth = 2; x.beginPath(); x.moveTo(285, 220); x.quadraticCurveTo(310, 240, 334, 218); x.moveTo(290, 252); x.quadraticCurveTo(312, 225, 336, 250); x.stroke();
+    x.strokeStyle = '#2c46c8'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(282, 248); x.bezierCurveTo(250, 290, 200, 260, 170, 285); x.stroke();
+    x.strokeStyle = '#1f8a4c'; x.lineWidth = 3; x.beginPath(); x.moveTo(345, 140); x.lineTo(345, 60);
+    for (const [ly, s] of [[120, -1], [100, 1], [80, -1]]) { x.moveTo(345, ly); x.quadraticCurveTo(345 + s * 30, ly - 20, 345 + s * 36, ly - 4); }
+    x.stroke();
+    x.strokeStyle = '#111'; x.lineWidth = 3; x.strokeRect(325, 140, 40, 34);
+    x.fillStyle = '#111'; x.font = 'bold 26px sans-serif'; x.fillText('MEOW', 20, 40);
+    return c;
+  }
+  const testFor = () => ($('imgMode').value === 'lines' ? testLineArt() : testPicture());
   function testPicture() {
     const c = document.createElement('canvas'); c.width = 320; c.height = 240;
     const x = c.getContext('2d');
@@ -435,28 +475,30 @@
   };
   function setMode(m) {
     mode = m;
-    document.body.className = 'mode-' + m;
+    document.body.classList.remove('mode-program', 'mode-text', 'mode-image'); document.body.classList.add('mode-' + m);
     $('tab-program').setAttribute('aria-selected', m === 'program');
     $('tab-text').setAttribute('aria-selected', m === 'text');
     $('tab-image').setAttribute('aria-selected', m === 'image');
   }
   $('tab-program').onclick = () => { setMode('program'); go(false); };
   $('tab-text').onclick = () => { setMode('text'); go(false); };
-  $('tab-image').onclick = () => { setMode('image'); if (!imgData) setImage(testPicture(), 'test-picture'); else go(false); };
+  $('tab-image').onclick = () => { setMode('image'); if (!imgData) setImage(testFor(), 'test-picture'); else go(false); };
   $('drop').onclick = () => $('file').click();
   $('file').onchange = e => loadBlob(e.target.files[0]);
   document.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
   document.addEventListener('dragleave', () => $('drop').classList.remove('over'));
   document.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); loadBlob(e.dataTransfer.files[0]); });
   document.addEventListener('paste', e => { for (const it of e.clipboardData.items) if (it.type.startsWith('image/')) return loadBlob(it.getAsFile()); });
-  $('testpic').onclick = () => setImage(testPicture(), 'test-picture');
+  $('testpic').onclick = () => setImage(testFor(), 'test-picture');
   $('toCommands').onclick = () => {
     if (!lastTrace) return;
     $('program').value = lastTrace.commands; $('demo').value = '';
     setMode('program'); go(false);
   };
   for (const k of imgRanges) $(k).addEventListener('input', () => { imgApply({}); later(); });
-  for (const k of imgSelects.concat(imgChecks)) $(k).addEventListener('change', later);
+  for (const k of imgSelects.concat(imgChecks)) $(k).addEventListener('change', () => { imgApply({}); later(); });
+  // switching style with the test picture showing swaps in the test picture for that style
+  $('imgMode').addEventListener('change', () => { if (imgName === 'test-picture') setImage(testFor(), 'test-picture'); });
   $('imgReset').onclick = () => { imgApply(IMG_DEF); go(false); };
   $('program').addEventListener('input', later);
   $('text').addEventListener('input', later);
@@ -466,7 +508,7 @@
   $('program').value = (saved && typeof saved.program === 'string' && saved.program.trim()) ? saved.program : (first ? first.source : '');
   if (!saved && first) { $('demo').value = first.id; $('machine').value = first.machine || 'c1520'; }
   $('text').value = (saved && typeof saved.text === 'string' && saved.text.trim()) ? saved.text : SAMPLE_TEXT;
-  if (saved && saved.mode === 'image') setImage(testPicture(), 'test-picture');
+  if (saved && saved.mode === 'image') setImage(testFor(), 'test-picture');
   else { setMode(saved && saved.mode === 'text' ? 'text' : 'program'); go(true); }
 })();
 </script>

@@ -19,6 +19,12 @@
     paperBias: 8,        // lightness units; higher leaves more pale areas as bare paper
     brightness: 0, contrast: 1, saturation: 1.3,
     minRun: 2,           // shortest hatch stroke worth drawing, in steps
+    mode: 'areas',       // 'areas' (hatched and outlined) or 'lines' (follow the middle of each line)
+    // line-art mode
+    threshold: 30,       // how dark or colourful a cell must be to count as ink (lightness units)
+    solid: 6,            // strokes wider than this many steps are filled solid instead of traced; 0 = never
+    prune: 3,            // side branches shorter than this many steps are dropped
+    speck: 3,            // ink specks smaller than this many cells are dropped
   };
   // Ink and paper colours as the renderer draws them (sRGB)
   const INKS = [[52, 47, 46], [50, 56, 160], [30, 104, 76], [218, 44, 76]];
@@ -93,6 +99,216 @@
       labels[i] = best;
     }
     return labels;
+  }
+
+  // Pen for a colour: the nearest hue, or black for greys and very dark colours. -1 if that pen is off.
+  function penPicker(o) {
+    const hues = INKS.map(ink => { const [, A, B] = lab(ink); return Math.atan2(B, A); });
+    const colourPens = [1, 2, 3].filter(p => o.pens[p]);
+    const grey = 22 / Math.max(0.1, o.colorWeight);
+    return (Lp, A, B) => {
+      const C = Math.hypot(A, B), h = Math.atan2(B, A);
+      if (o.pens[0] && (C < grey || Lp < 22 || !colourPens.length)) return 0;
+      let pen = -1, bd = Infinity;
+      for (const p of colourPens) { let d = Math.abs(h - hues[p]); if (d > Math.PI) d = 2 * Math.PI - d; if (d < bd) { bd = d; pen = p; } }
+      return pen;
+    };
+  }
+
+  /* Line art: label each cell with pen+1 where there is ink, 0 for paper. Ink is anything darker or
+   * more colourful than the paper by `threshold`, so pale anti-aliased edges and thin grey lines count. */
+  function inkLabels(rgb, gw, gh, o) {
+    const pick = penPicker(o), paperL = lab(PAPER)[0], labels = new Uint8Array(gw * gh);
+    for (let i = 0; i < gw * gh; i++) {
+      const [Lp, A, B] = lab([rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]]);
+      if (Math.max(paperL - Lp, Math.hypot(A, B) * 0.6) < o.threshold) continue;
+      const pen = pick(Lp, A, B);
+      if (pen >= 0) labels[i] = pen + 1;
+    }
+    return labels;
+  }
+
+  // Drop 8-connected components of a mask smaller than n cells.
+  function despeckle(mask, gw, gh, n) {
+    if (n <= 1) return mask;
+    const seen = new Uint8Array(mask.length), stack = [];
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i] || seen[i]) continue;
+      const comp = []; stack.push(i); seen[i] = 1;
+      while (stack.length) {
+        const j = stack.pop(); comp.push(j); const x = j % gw, y = (j / gw) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy, k = yy * gw + xx;
+          if (xx >= 0 && yy >= 0 && xx < gw && yy < gh && mask[k] && !seen[k]) { seen[k] = 1; stack.push(k); }
+        }
+      }
+      if (comp.length < n) for (const j of comp) mask[j] = 0;
+    }
+    return mask;
+  }
+
+  // Chessboard distance from each ink cell to the nearest paper cell.
+  function distance(mask, gw, gh) {
+    const d = new Float32Array(mask.length), BIG = 1e6;
+    for (let i = 0; i < mask.length; i++) d[i] = mask[i] ? BIG : 0;
+    const g = (x, y) => (x < 0 || y < 0 || x >= gw || y >= gh ? 0 : d[y * gw + x]);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const i = y * gw + x; if (d[i]) d[i] = Math.min(d[i], g(x - 1, y) + 1, g(x, y - 1) + 1, g(x - 1, y - 1) + 1, g(x + 1, y - 1) + 1); }
+    for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) { const i = y * gw + x; if (d[i]) d[i] = Math.min(d[i], g(x + 1, y) + 1, g(x, y + 1) + 1, g(x + 1, y + 1) + 1, g(x - 1, y + 1) + 1); }
+    return d;
+  }
+
+  // Zhang–Suen thinning: peels a mask down to one-cell-wide centrelines.
+  function thin(mask, gw, gh) {
+    const m = Uint8Array.from(mask), at = (x, y) => (x < 0 || y < 0 || x >= gw || y >= gh ? 0 : m[y * gw + x]);
+    let changed = true; const del = [];
+    while (changed) {
+      changed = false;
+      for (let pass = 0; pass < 2; pass++) {
+        del.length = 0;
+        for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+          if (!m[y * gw + x]) continue;
+          const p = [at(x, y - 1), at(x + 1, y - 1), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1), at(x - 1, y + 1), at(x - 1, y), at(x - 1, y - 1)];
+          const b = p.reduce((s, v) => s + v, 0); if (b < 2 || b > 6) continue;
+          let a = 0; for (let k = 0; k < 8; k++) if (!p[k] && p[(k + 1) & 7]) a++;
+          if (a !== 1) continue;
+          if (pass === 0 ? (p[0] && p[2] && p[4]) || (p[2] && p[4] && p[6]) : (p[0] && p[2] && p[6]) || (p[0] && p[4] && p[6])) continue;
+          del.push(y * gw + x);
+        }
+        for (const i of del) m[i] = 0;
+        if (del.length) changed = true;
+      }
+    }
+    // Zhang–Suen leaves the corner cell of every stair step; those read as junctions, so remove a cell
+    // whose two arms meet at a right angle with nothing on the far side (its arms still touch diagonally)
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      if (!m[y * gw + x]) continue;
+      const n = at(x, y - 1), e = at(x + 1, y), s = at(x, y + 1), w = at(x - 1, y);
+      if ((n && e && !s && !w && !at(x - 1, y + 1)) || (e && s && !n && !w && !at(x - 1, y - 1)) ||
+          (s && w && !n && !e && !at(x + 1, y - 1)) || (w && n && !s && !e && !at(x + 1, y + 1))) m[y * gw + x] = 0;
+    }
+    return m;
+  }
+
+  /* Walk a one-cell skeleton into polylines (cell coordinates): from every end and junction along the
+   * chain of ordinary cells to the next end or junction, then round any closed loops left over.
+   * Side branches shorter than `prune` cells that end in nothing are dropped. */
+  function skeletonPaths(sk, gw, gh, prune) {
+    const N = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];   // 4-neighbours first
+    const on = (x, y) => x >= 0 && y >= 0 && x < gw && y < gh && sk[y * gw + x];
+    const nb = i => { const x = i % gw, y = (i / gw) | 0, r = []; for (const [dx, dy] of N) if (on(x + dx, y + dy)) r.push((y + dy) * gw + x + dx); return r; };
+    const deg = new Uint8Array(sk.length);
+    for (let i = 0; i < sk.length; i++) if (sk[i]) deg[i] = nb(i).length;
+    const node = i => deg[i] !== 2;
+    const visited = new Uint8Array(sk.length), edges = new Set(), paths = [];
+    const walk = (start, first) => {
+      const path = [start, first]; let prev = start, cur = first;
+      while (!node(cur)) {
+        visited[cur] = 1;
+        const next = nb(cur).find(j => j !== prev && (node(j) ? !(j === start && path.length < 3) : !visited[j]));
+        if (next === undefined) break;
+        path.push(next); prev = cur; cur = next;
+      }
+      return path;
+    };
+    for (let i = 0; i < sk.length; i++) {
+      if (!sk[i] || !node(i)) continue;
+      if (deg[i] === 0) { paths.push({ p: [i], ends: 2 }); continue; }   // a dot
+      for (const j of nb(i)) {
+        if (!node(j) && visited[j]) continue;
+        if (node(j)) { const k = Math.min(i, j) + ',' + Math.max(i, j); if (edges.has(k)) continue; edges.add(k); }
+        const p = walk(i, j);
+        const a = p[0], b = p[p.length - 1];
+        paths.push({ p, ends: (deg[a] === 1) + (deg[b] === 1) });
+      }
+    }
+    // closed loops with no ends or junctions
+    for (let i = 0; i < sk.length; i++) {
+      if (!sk[i] || visited[i] || node(i)) continue;
+      visited[i] = 1;
+      const p = walk(i, nb(i)[0]); p.push(i);
+      paths.push({ p, ends: 0 });
+    }
+    // drop short spurs (one free end on a junction); keep short isolated strokes
+    const len = p => { let s = 0; for (let k = 1; k < p.length; k++) s += Math.hypot(p[k] % gw - p[k - 1] % gw, ((p[k] / gw) | 0) - ((p[k - 1] / gw) | 0)); return s; };
+    return paths.filter(({ p, ends }) => !(ends === 1 && len(p) < prune)).map(({ p }) => p.map(i => [i % gw, (i / gw) | 0]));
+  }
+
+  /* Join strokes that meet end to end at a junction and carry on in nearly the same direction, so
+   * a line crossing another is drawn in one go rather than as two strokes. */
+  function joinPaths(lines) {
+    const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    let merged = true;
+    while (merged) {
+      merged = false;
+      const ends = new Map();
+      lines.forEach((l, i) => { for (const e of [0, 1]) { const p = e ? l[l.length - 1] : l[0]; const k = p[0] + ',' + p[1]; if (!ends.has(k)) ends.set(k, []); ends.get(k).push([i, e]); } });
+      for (const list of ends.values()) {
+        if (list.length < 2) continue;
+        let best = null, bs = 0.5;
+        for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+          const [i, ei] = list[a], [j, ej] = list[b]; if (i === j) continue;
+          const li = lines[i], lj = lines[j];
+          const pi = ei ? li[Math.max(0, li.length - 4)] : li[Math.min(li.length - 1, 3)], qi = ei ? li[li.length - 1] : li[0];
+          const pj = ej ? lj[Math.max(0, lj.length - 4)] : lj[Math.min(lj.length - 1, 3)];
+          const d1 = dir(pi, qi), d2 = dir(qi, pj), s = d1[0] * d2[0] + d1[1] * d2[1];   // straight on = 1
+          if (s > bs) { bs = s; best = [i, ei, j, ej]; }
+        }
+        if (!best) continue;
+        const [i, ei, j, ej] = best;
+        const a = ei ? lines[i] : lines[i].slice().reverse(), b = ej ? lines[j].slice().reverse() : lines[j];
+        lines[i] = a.concat(b.slice(1)); lines.splice(j, 1); merged = true; break;
+      }
+    }
+    return lines;
+  }
+
+  function traceLines(img, o, plotW, Wst, cell, gw, gh) {
+    const labels = inkLabels(resample(img, gw, gh, o), gw, gh, o);
+    const x0 = Math.round((plotW - gw * cell) / 2), y0 = -4;
+    const P = ([x, y]) => `${Math.round(x0 + x)},${Math.round(y0 - y)}`;
+    const out = [`# Traced line art: ${gw}×${gh} cells of ${cell * 0.2} mm, ${(gw * cell * 0.2).toFixed(0)} × ${(gh * cell * 0.2).toFixed(0)} mm`];
+    let pos = [0, 0], strokes = 0, pathSteps = 0;
+    for (let p = 0; p < 4; p++) {
+      if (!o.pens[p]) continue;
+      const mask = new Uint8Array(gw * gh);
+      for (let i = 0; i < mask.length; i++) mask[i] = labels[i] === p + 1 ? 1 : 0;
+      despeckle(mask, gw, gh, o.speck);
+      if (!mask.some(v => v)) continue;
+      // wide strokes and blobs: fill them solid and outline them, and trace only what's left
+      const lines = [], fills = [];
+      let thinMask = mask;
+      if (o.solid > 0) {
+        const d = distance(mask, gw, gh), r = (o.solid / cell + 1) / 2;   // a stroke d cells from its edge is about 2d-1 cells wide
+        const core = new Uint8Array(mask.length); let any = false;
+        for (let i = 0; i < mask.length; i++) if (d[i] > r) { core[i] = 1; any = true; }
+        if (any) {
+          // grow the core back out to the blob's edge
+          const reach = distance(core.map(v => 1 - v), gw, gh);
+          const blob = new Uint8Array(mask.length);
+          for (let i = 0; i < mask.length; i++) if (mask[i] && reach[i] <= Math.ceil(r) + 1) blob[i] = 1;
+          thinMask = mask.map((v, i) => (v && !blob[i] ? 1 : 0));
+          despeckle(thinMask, gw, gh, o.speck);
+          for (const s of hatch(blob, gw, gh, cell, ANGLES[p], 1.5, 0, 1)) fills.push([[s[0], s[1]], [s[2], s[3]]]);
+          lines.push(...contours(blob, gw, gh, cell, 0.6));
+        }
+      }
+      const sk = thin(thinMask, gw, gh);
+      for (const l of joinPaths(skeletonPaths(sk, gw, gh, o.prune / cell))) {
+        const pts = l.map(([x, y]) => [(x + 0.5) * cell, (y + 0.5) * cell]);
+        lines.push(simplifyPath(pts, 0.7 * cell));
+      }
+      out.push('C' + p);
+      for (const l of fills) { out.push('M' + P(l[0])); out.push('D' + P(l[1])); strokes++; pathSteps += pathLen(l); pos = l[1]; }
+      for (const l of order(lines, pos)) {
+        out.push('M' + P(l[0]));
+        if (l.length === 1) out.push('D' + P(l[0]));   // a dot
+        for (let i = 1; i < l.length; i += 8) out.push('D' + l.slice(i, i + 8).map(P).join(';'));
+        strokes++; pathSteps += pathLen(l); pos = l[l.length - 1];
+      }
+    }
+    out.push('C0');
+    out.push('M0,' + Math.round(y0 - gh * cell - 20));
+    return { commands: out.join('\n'), labels: labels.map(v => (v ? (v - 1) * 8 + 3 : 0)), gw, gh, cell, stats: { strokes, mm: Math.round(pathSteps * 0.2) } };
   }
 
   // Majority filter: each cell takes the most common label among its 3×3 neighbours.
@@ -186,17 +402,21 @@
       }
       // cell grid → steps: cell centres sit at (i + 0.5) * cell
       const pts = line.map(([x, y]) => [(x + 0.5) * cell, (y + 0.5) * cell]);
-      let simp;
-      const last = pts.length - 1;
-      if (last > 2 && pts[0][0] === pts[last][0] && pts[0][1] === pts[last][1]) {
-        // a closed loop: split it at the point farthest from the start and simplify each half
-        let far = 1, fd = -1;
-        for (let k = 1; k < last; k++) { const d = Math.hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1]); if (d > fd) { fd = d; far = k; } }
-        simp = simplify(pts.slice(0, far + 1), tol * cell).concat(simplify(pts.slice(far), tol * cell).slice(1));
-      } else simp = simplify(pts, tol * cell);
+      const simp = simplifyPath(pts, tol * cell);
       if (simp.length >= 2 && pathLen(simp) >= cell * 2) lines.push(simp);
     }
     return lines;
+  }
+  // Simplify a polyline; a closed loop is split at the point farthest from its start and each half
+  // simplified, since both ends being the same point would collapse it.
+  function simplifyPath(pts, tol) {
+    const last = pts.length - 1;
+    if (last > 2 && pts[0][0] === pts[last][0] && pts[0][1] === pts[last][1]) {
+      let far = 1, fd = -1;
+      for (let k = 1; k < last; k++) { const d = Math.hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1]); if (d > fd) { fd = d; far = k; } }
+      return simplify(pts.slice(0, far + 1), tol).concat(simplify(pts.slice(far), tol).slice(1));
+    }
+    return simplify(pts, tol);
   }
   const pathLen = p => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
   function simplify(pts, tol) {
@@ -241,6 +461,7 @@
     const Wst = Math.max(20, Math.min(plotW, Math.round(o.width)));
     const cell = Math.max(1, o.cell);
     const gw = Math.max(4, Math.round(Wst / cell)), gh = Math.max(4, Math.round(gw * img.height / img.width));
+    if (o.mode === 'lines') return traceLines(img, o, plotW, Wst, cell, gw, gh);
     let labels = classify(resample(img, gw, gh, o), gw, gh, o);
     labels = smooth(labels, gw, gh, o.smooth);
     const x0 = Math.round((plotW - gw * cell) / 2), y0 = -4;
@@ -296,7 +517,7 @@
     return { commands: out.join('\n'), labels, gw, gh, cell, stats: { strokes, mm: Math.round(pathSteps * 0.2) } };
   }
 
-  const api = { trace, DEFAULTS, INKS, PAPER, contours, hatch };
+  const api = { trace, DEFAULTS, INKS, PAPER, contours, hatch, thin, skeletonPaths };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AlpsImage = api;
 })(typeof self !== 'undefined' ? self : this);

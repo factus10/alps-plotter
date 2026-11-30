@@ -65,7 +65,15 @@ The **Image** tab reduces a picture to a pen drawing in the four colours, roughl
 
 The drawing comes out as ordinary plot commands, so every machine can plot it. **Edit as commands** puts them in the Program tab, where you can edit them or save them for the command line.
 
-Pictures with large areas of flat colour work best. Thin line art and small text break up, because tracing works on areas, not centre lines.
+The **Areas** style works best on pictures with large areas of flat colour. Thin lines and small text break up in it, because it traces areas.
+
+For drawings, cartoons and diagrams, choose the **Line art** style instead. It draws each line once, along its middle, the way you'd trace it with a pen:
+
+1. Any cell darker or more colourful than the paper by the ink threshold counts as ink, in the pen nearest its colour. Tiny specks are dropped.
+2. Strokes wider than the fill width, such as filled eyes or heavy lettering, are hatched solid and outlined.
+3. The rest is thinned to one-cell-wide centrelines (Zhang–Suen thinning, with the stair-step corners it leaves removed).
+4. The centrelines are walked into strokes from end to junction. Short side branches are dropped, and strokes that meet at a junction and carry straight on are joined, so a line crossing another is drawn in one go.
+5. The strokes are simplified and put in nearest-neighbour order to cut the pen's travel.
 
 ## Command line
 
