@@ -39,11 +39,11 @@
   .stage { flex: 1; overflow: auto; background: var(--stage); padding: 24px; }
   .paper { position: relative; margin: 0 auto; width: max-content; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
   .paper canvas { display: block; }
-  #pen { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .stagewrap { position: relative; flex: 1; min-height: 0; display: flex; }
+  #carriage { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .stage.fit .paper { width: calc(min(100%, 640px) * var(--frac, 1)); cursor: zoom-in; }
   .stage.fit .paper canvas { width: 100%; }
   .stage:not(.fit) .paper { cursor: zoom-out; }
-  .stage.fit #pen { width: 100%; height: 100%; }
   .hint { color: var(--muted); font-size: 11px; margin-top: 4px; }
   .hint code { color: var(--ink); }
   .tabs { display: flex; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
@@ -52,7 +52,11 @@
   textarea { width: 100%; font: 12px/1.35 ui-monospace, "SF Mono", Menlo, monospace; padding: 6px; resize: vertical;
     background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; white-space: pre; }
   #exportText { white-space: pre-wrap; word-break: break-all; }
-  body.mode-text .program-only, body.mode-program .text-only { display: none; }
+  body:not(.mode-program) .program-only, body:not(.mode-text) .text-only, body:not(.mode-image) .image-only { display: none; }
+  #drop { border: 1px dashed var(--muted); border-radius: 6px; padding: 10px; text-align: center; color: var(--muted); cursor: pointer; }
+  #drop.over { border-color: var(--r); color: var(--r); }
+  .pens { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+  .pens label { display: flex; gap: 4px; align-items: center; margin: 0; }
   @media (max-width: 760px) {
     .app { grid-template-columns: 1fr; height: auto; }
     aside { border-right: 0; border-bottom: 1px solid var(--line); }
@@ -69,6 +73,7 @@
     <div class="tabs" role="tablist">
       <button id="tab-program" role="tab" aria-selected="true">Program</button>
       <button id="tab-text" role="tab" aria-selected="false">Text</button>
+      <button id="tab-image" role="tab" aria-selected="false">Image</button>
     </div>
 
     <div class="program-only">
@@ -86,6 +91,34 @@
       <p class="hint">Pens: <code>{black}</code> <code>{blue}</code> <code>{green}</code> <code>{red}</code>.
         Size: <code>{size=2}</code> (1 = 80 columns, 2 = 40, 4 = 20, 8 = 10) or <code>{cols=40}</code>. Dashes: <code>{dash=3}</code>.</p>
       <div class="row"><button id="sampletext">Sample text</button></div>
+    </div>
+
+    <div class="image-only">
+      <div id="drop">Drop, paste or <u>choose</u> an image<input id="file" type="file" accept="image/*" hidden></div>
+      <div class="row"><button id="testpic">Test picture</button><button id="toCommands">Edit as commands</button></div>
+      <p class="hint">The picture is reduced to the four pens: each area takes the pen nearest its colour (greys and very dark colours take black), is hatched more closely and then crossed as it gets darker, and is outlined. Pale areas stay bare paper. <b>Edit as commands</b> puts the drawing in the Program tab as plot commands.</p>
+      <fieldset><legend>Drawing</legend>
+        <label>Width <span class="v" id="imgWidth-v"></span><input id="imgWidth" type="range" min="20" max="96" step="1"></label>
+        <label>Detail
+          <select id="imgCell"><option value="1">Fine (0.2 mm)</option><option value="2">Normal (0.4 mm)</option><option value="3">Coarse (0.6 mm)</option><option value="4">Chunky (0.8 mm)</option></select></label>
+        <div class="pens">
+          <label><input type="checkbox" id="pen0"> black</label><label><input type="checkbox" id="pen1"> blue</label>
+          <label><input type="checkbox" id="pen2"> green</label><label><input type="checkbox" id="pen3"> red</label>
+        </div>
+        <div class="check"><input id="imgFill" type="checkbox"><label for="imgFill" style="margin:0">Hatch the areas</label></div>
+        <label>Shades per pen
+          <select id="imgLevels"><option value="1">1 · single hatch</option><option value="2">2 · single, crossed</option><option value="3">3 · single, double, crossed</option></select></label>
+        <label>Hatch spacing <span class="v" id="imgSpacing-v"></span><input id="imgSpacing" type="range" min="3" max="14" step="1"></label>
+        <label>Outlines
+          <select id="imgOutline"><option value="own">In each area's pen</option><option value="black">All in black</option><option value="none">None</option></select></label>
+        <label>Clean-up <span class="v" id="imgSmooth-v"></span><input id="imgSmooth" type="range" min="0" max="5" step="1"></label>
+        <label>Colour vs black <span class="v" id="imgColor-v"></span><input id="imgColor" type="range" min="0.3" max="3" step="0.1"></label>
+        <label>Leave pale areas blank <span class="v" id="imgPaper-v"></span><input id="imgPaper" type="range" min="0" max="25" step="1"></label>
+        <label>Brightness <span class="v" id="imgBright-v"></span><input id="imgBright" type="range" min="-0.4" max="0.4" step="0.02"></label>
+        <label>Contrast <span class="v" id="imgContrast-v"></span><input id="imgContrast" type="range" min="0.5" max="2" step="0.05"></label>
+        <label>Saturation <span class="v" id="imgSat-v"></span><input id="imgSat" type="range" min="0" max="2.5" step="0.05"></label>
+        <div class="row"><button id="imgReset">Reset drawing settings</button></div>
+      </fieldset>
     </div>
 
     <fieldset><legend>Plotter</legend>
@@ -136,12 +169,13 @@
   <main>
     <div class="bar"><span id="status">Ready.</span></div>
     <div id="log"></div>
-    <div class="stage fit" id="stage"><div class="paper" id="paperBox"><canvas id="out" width="10" height="10"></canvas><canvas id="pen" width="10" height="10"></canvas></div></div>
+    <div class="stagewrap"><div class="stage fit" id="stage"><div class="paper" id="paperBox"><canvas id="out" width="10" height="10"></canvas></div></div><canvas id="carriage"></canvas></div>
   </main>
 </div>
 
 <script src="alpsplot-font.js"></script>
 <script src="alpsplot.js"></script>
+<script src="alpsplot-image.js"></script>
 <script src="demos.js"></script>
 <script>
 (() => {
@@ -180,24 +214,113 @@
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved) { apply(saved); seed = saved.seed || seed; } } catch (e) {}
 
-  // ---- the pen carriage drawn over the paper while plotting
-  const penCanvas = $('pen'), penCtx = penCanvas.getContext('2d');
+  // ---- the pen carriage. On the real mechanism the pens only travel across, on a fixed rail; the
+  // rollers move the paper up and down past them. So the rail stays put on screen and the paper scrolls.
+  const carCanvas = $('carriage'), carCtx = carCanvas.getContext('2d');
   const PEN_CSS = ['#2a2626', '#2f37b0', '#1b7350', '#e0284e'];
+  let plotting = false;
+  function endPlotting() {
+    carCtx.clearRect(0, 0, carCanvas.width, carCanvas.height);
+    if (!plotting) return;
+    plotting = false;
+    const stage = $('stage'), pad = parseFloat(stage.style.paddingTop) || 0;
+    stage.style.paddingTop = stage.style.paddingBottom = '';
+    stage.scrollTop = Math.max(0, stage.scrollTop - pad + 24);
+  }
   function drawPen(st) {
-    penCtx.clearRect(0, 0, penCanvas.width, penCanvas.height);
-    if (st.done) return;
-    const k = st.pxmm, x = st.x, y = st.y;
-    // carriage rail across the paper at the pen's line
-    penCtx.fillStyle = 'rgba(70,70,80,0.16)'; penCtx.fillRect(0, y - 1.5 * k, penCanvas.width, 3 * k);
-    // carriage block and pen tip
-    penCtx.fillStyle = 'rgba(60,60,66,0.55)'; penCtx.fillRect(x - 3 * k, y - 4 * k, 6 * k, 8 * k);
-    penCtx.beginPath(); penCtx.arc(x, y, (st.down ? 0.9 : 1.4) * k, 0, 7);
-    penCtx.fillStyle = PEN_CSS[st.pen]; penCtx.fill();
-    if (!st.down) { penCtx.lineWidth = 0.3 * k; penCtx.strokeStyle = 'white'; penCtx.stroke(); }
-    // keep the pen in view
-    const stage = $('stage'), scale = $('out').getBoundingClientRect().height / $('out').height;
-    const py = y * scale + $('paperBox').offsetTop;
-    if (py < stage.scrollTop + 60 || py > stage.scrollTop + stage.clientHeight - 60) stage.scrollTop = py - stage.clientHeight / 2;
+    if (st.done) return endPlotting();
+    const stage = $('stage'), out = $('out');
+    if (!plotting) {
+      // room above and below the paper so any part of it can be brought to the rail
+      plotting = true;
+      stage.style.paddingTop = stage.style.paddingBottom = Math.round(stage.clientHeight * 0.7) + 'px';
+    }
+    const sr = stage.getBoundingClientRect(), railY = Math.round(sr.height * 0.42);
+    let r = out.getBoundingClientRect();
+    const sc = r.width / out.width;
+    stage.scrollTop += (r.top - sr.top + st.y * sc) - railY;
+    r = out.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1, W = sr.width, H = sr.height;
+    if (carCanvas.width !== Math.round(W * dpr) || carCanvas.height !== Math.round(H * dpr)) { carCanvas.width = Math.round(W * dpr); carCanvas.height = Math.round(H * dpr); }
+    const c = carCtx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const k = st.pxmm * sc;                       // screen px per mm
+    const left = r.left - sr.left, right = r.right - sr.left;
+    const x = left + st.x * sc, y = railY + (r.top - sr.top + st.y * sc - railY);
+    // the rail, running past the left edge into the bay where the pen drum is turned
+    c.fillStyle = 'rgba(40,40,48,0.28)'; c.fillRect(left - 18 * k, y - 1.6 * k, right - left + 24 * k, 3.2 * k);
+    c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(left - 18 * k, y - 1.6 * k, right - left + 24 * k, 0.5 * k);
+    // carriage with the four-pen drum; the pen in use is at the bottom
+    c.fillStyle = 'rgba(55,55,62,0.62)'; c.fillRect(x - 4 * k, y - 6 * k, 8 * k, 12 * k);
+    c.beginPath(); c.arc(x, y - 2.2 * k, 2.8 * k, 0, 7); c.fillStyle = 'rgba(30,30,34,0.75)'; c.fill();
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 2 + (i - st.pen) * Math.PI / 2;
+      c.beginPath(); c.arc(x + Math.cos(a) * 1.7 * k, y - 2.2 * k + Math.sin(a) * 1.7 * k, 0.7 * k, 0, 7);
+      c.fillStyle = PEN_CSS[i]; c.fill();
+    }
+    // the pen point: solid when down on the paper, a ring when lifted
+    c.beginPath(); c.arc(x, y, (st.down ? 0.8 : 1.2) * k, 0, 7);
+    if (st.down) { c.fillStyle = PEN_CSS[st.pen]; c.fill(); }
+    else { c.lineWidth = Math.max(1, 0.35 * k); c.strokeStyle = PEN_CSS[st.pen]; c.stroke(); }
+  }
+
+  // ---- image tracing
+  const IM = window.AlpsImage, ID = IM.DEFAULTS;
+  const IMG_DEF = { imgWidth: Math.round(ID.width * A.STEP_MM), imgCell: ID.cell, imgLevels: ID.levels, imgSpacing: ID.spacing,
+    imgOutline: ID.outline, imgFill: ID.fill, imgSmooth: ID.smooth, imgColor: ID.colorWeight, imgPaper: ID.paperBias,
+    imgBright: ID.brightness, imgContrast: ID.contrast, imgSat: ID.saturation, pen0: true, pen1: true, pen2: true, pen3: true };
+  const imgRanges = ['imgWidth', 'imgSpacing', 'imgSmooth', 'imgColor', 'imgPaper', 'imgBright', 'imgContrast', 'imgSat'];
+  const imgSelects = ['imgCell', 'imgLevels', 'imgOutline'], imgChecks = ['imgFill', 'pen0', 'pen1', 'pen2', 'pen3'];
+  const imgFmt = { imgWidth: v => v + ' mm', imgSpacing: v => (v * 0.2).toFixed(1) + ' mm', imgSmooth: v => v, imgPaper: v => v,
+    imgColor: v => (+v).toFixed(1) };
+  function imgApply(o) {
+    for (const k of imgRanges) if (o[k] !== undefined) $(k).value = o[k];
+    for (const k of imgSelects) if (o[k] !== undefined) $(k).value = String(o[k]);
+    for (const k of imgChecks) if (o[k] !== undefined) $(k).checked = !!o[k];
+    for (const k of imgRanges) $(k + '-v').textContent = (imgFmt[k] || (v => (+v).toFixed(2)))($(k).value);
+  }
+  function imgRead() {
+    const o = {}; for (const k of imgRanges) o[k] = +$(k).value; for (const k of imgSelects) o[k] = k === 'imgOutline' ? $(k).value : +$(k).value;
+    for (const k of imgChecks) o[k] = $(k).checked; return o;
+  }
+  function traceOpts(machine) {
+    const v = imgRead();
+    return { width: v.imgWidth / A.STEP_MM, cell: v.imgCell, levels: v.imgLevels, spacing: v.imgSpacing, outline: v.imgOutline,
+      fill: v.imgFill, smooth: v.imgSmooth, colorWeight: v.imgColor, paperBias: v.imgPaper, brightness: v.imgBright,
+      contrast: v.imgContrast, saturation: v.imgSat, pens: [v.pen0, v.pen1, v.pen2, v.pen3], plotW: A.MACHINES[machine].plotW };
+  }
+  imgApply(Object.assign({}, IMG_DEF, saved && saved.img));
+  let imgData = null, imgName = '', lastTrace = null;
+  function setImage(src, name) {
+    // keep a copy at most 800 px across; the tracer works on a much coarser grid anyway
+    const k = Math.min(1, 800 / Math.max(src.width, src.height));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
+    const x = c.getContext('2d'); x.drawImage(src, 0, 0, c.width, c.height);
+    imgData = x.getImageData(0, 0, c.width, c.height); imgName = name || '';
+    setMode('image'); go(true);
+  }
+  function loadBlob(blob) {
+    if (!blob || !/^image\//.test(blob.type)) return;
+    const img = new Image();
+    img.onload = () => { setImage(img, (blob.name || '').replace(/\.[^.]+$/, '')); URL.revokeObjectURL(img.src); };
+    img.src = URL.createObjectURL(blob);
+  }
+  function testPicture() {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 240;
+    const x = c.getContext('2d');
+    const sky = x.createLinearGradient(0, 0, 0, 170); sky.addColorStop(0, '#5f8fd8'); sky.addColorStop(1, '#bcd6f2');
+    x.fillStyle = sky; x.fillRect(0, 0, 320, 170);
+    x.fillStyle = '#f3c93a'; x.beginPath(); x.arc(262, 50, 28, 0, 7); x.fill();
+    x.fillStyle = '#3f9a45'; x.fillRect(0, 168, 320, 72);
+    x.fillStyle = '#2d7a37'; x.beginPath(); x.moveTo(0, 175); x.quadraticCurveTo(90, 140, 170, 172); x.lineTo(0, 172); x.fill();
+    x.fillStyle = '#b8322e'; x.beginPath(); x.moveTo(66, 110); x.lineTo(140, 48); x.lineTo(214, 110); x.fill();
+    x.fillStyle = '#efe6cc'; x.fillRect(84, 110, 112, 80);
+    x.fillStyle = '#6b3f22'; x.fillRect(126, 140, 30, 50);
+    x.fillStyle = '#3c5fc6'; x.fillRect(94, 124, 24, 22); x.fillRect(164, 124, 24, 22);
+    x.fillStyle = '#5a3a20'; x.fillRect(266, 160, 10, 34);
+    x.fillStyle = '#1f6b34'; x.beginPath(); x.arc(271, 140, 30, 0, 7); x.fill();
+    x.fillStyle = '#d23a6a'; for (const [fx, fy] of [[30, 205], [52, 214], [74, 202], [210, 210], [236, 218]]) { x.beginPath(); x.arc(fx, fy, 5, 0, 7); x.fill(); }
+    x.strokeStyle = '#222'; x.lineWidth = 2; x.beginPath(); x.moveTo(30, 60); x.lineTo(40, 54); x.lineTo(50, 60); x.moveTo(60, 40); x.lineTo(68, 35); x.lineTo(76, 40); x.stroke();
+    return c;
   }
 
   async function go(forceAnimate) {
@@ -205,12 +328,19 @@
     const my = job = { cancelled: false };
     const s = read();
     showExport();
-    try { localStorage.setItem(STORE, JSON.stringify(Object.assign({}, s, { seed, mode, program: $('program').value, text: $('text').value }))); } catch (e) {}
+    try { localStorage.setItem(STORE, JSON.stringify(Object.assign({}, s, { seed, mode, program: $('program').value, text: $('text').value, img: imgRead() }))); } catch (e) {}
     const animate = forceAnimate && s.animate;
     $('print').disabled = true;
     const t0 = performance.now();
+    endPlotting();
+    $('paperBox').style.setProperty('--frac', A.MACHINES[s.machine].paperMm / A.PAPER_MM);
     const opts = Object.assign({}, s, { seed });
-    const src = mode === 'text' ? { kind: 'text', source: $('text').value } : { kind: 'program', source: $('program').value };
+    let src, traced = null;
+    if (mode === 'image') {
+      if (!imgData) { $('status').textContent = 'Drop, paste or choose an image, or try the test picture.'; $('print').disabled = false; job = null; return; }
+      traced = lastTrace = IM.trace(imgData, traceOpts(s.machine));
+      src = { kind: 'commands', source: traced.commands };
+    } else src = mode === 'text' ? { kind: 'text', source: $('text').value } : { kind: 'program', source: $('program').value };
     try {
       const res = await A.render(src, opts, $('out'), {
         progress: m => { if (job === my) $('status').textContent = m; },
@@ -219,18 +349,14 @@
         onPen: st => { if (job === my) drawPen(st); },
       });
       if (job === my) {
-        penCanvas.width = res.W; penCanvas.height = res.H;
         lastInfo = res;
-        $('paperBox').style.setProperty('--frac', A.MACHINES[s.machine].paperMm / A.PAPER_MM);
         $('log').textContent = res.log.join('\n');
-        $('status').textContent = `${Math.round(res.lenMm)} mm of paper · ${res.moves.toLocaleString()} pen moves · ${A.fmtTime(res.seconds)} on the real plotter · rendered in ${Math.round(performance.now() - t0)} ms`;
+        $('status').textContent = `${Math.round(res.lenMm)} mm of paper · ${res.moves.toLocaleString()} pen moves · ${A.fmtTime(res.seconds)} on the real plotter · rendered in ${Math.round(performance.now() - t0)} ms`
+          + (traced ? ` · ${traced.stats.strokes.toLocaleString()} strokes, ${(traced.stats.mm / 1000).toFixed(1)} m of ink line` : '');
       }
     } catch (e) { console.error(e); $('status').textContent = 'Error: ' + e.message; }
     if (job === my) { $('print').disabled = false; job = null; }
   }
-  // size the pen overlay as soon as the paper canvas is sized
-  new MutationObserver(() => { if (penCanvas.width !== $('out').width || penCanvas.height !== $('out').height) { penCanvas.width = $('out').width; penCanvas.height = $('out').height; } })
-    .observe($('out'), { attributes: true, attributeFilter: ['width', 'height'] });
   const later = () => { clearTimeout(timer); timer = setTimeout(() => go(false), 300); };
 
   for (const k of ranges) $(k).addEventListener('input', () => { labels(); if (k !== 'speed') later(); });
@@ -245,7 +371,7 @@
   const kebab = k => k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
   function exportText() {
     const s = Object.assign(read(), { seed }), parts = ['node cli/alpsplot.mjs'];
-    parts.push(mode === 'text' ? '--text-file notes.txt' : 'program.bas');
+    parts.push(mode === 'text' ? '--text-file notes.txt' : mode === 'image' ? 'drawing.txt' : 'program.bas');
     parts.push('-o plot.png');
     for (const [k, def] of Object.entries(A.DEFAULTS)) {
       if (!(k in s)) continue;
@@ -253,7 +379,7 @@
       if (v === def) continue;
       parts.push(typeof v === 'boolean' ? (v ? '--' + kebab(k) : '--no-' + kebab(k)) : `--${kebab(k)} ${v}`);
     }
-    return parts.join(' ');
+    return (mode === 'image' ? '# Tracing runs in this page: use "Edit as commands" and save the Program text as drawing.txt.\n' : '') + parts.join(' ');
   }
   const showExport = () => { $('exportText').value = exportText(); };
   $('copy').onclick = async () => {
@@ -281,7 +407,7 @@
       const blob = new Blob([withPhys(await b.arrayBuffer(), ppi)], { type: 'image/png' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       const d = DEMOS.find(x => x.id === $('demo').value);
-      a.download = (mode === 'program' && d ? d.id : 'alpsplot') + '.png'; a.click();
+      a.download = (mode === 'program' && d ? d.id : mode === 'image' && imgName ? imgName + '-plot' : 'alpsplot') + '.png'; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }, 'image/png');
   };
@@ -312,9 +438,26 @@
     document.body.className = 'mode-' + m;
     $('tab-program').setAttribute('aria-selected', m === 'program');
     $('tab-text').setAttribute('aria-selected', m === 'text');
+    $('tab-image').setAttribute('aria-selected', m === 'image');
   }
   $('tab-program').onclick = () => { setMode('program'); go(false); };
   $('tab-text').onclick = () => { setMode('text'); go(false); };
+  $('tab-image').onclick = () => { setMode('image'); if (!imgData) setImage(testPicture(), 'test-picture'); else go(false); };
+  $('drop').onclick = () => $('file').click();
+  $('file').onchange = e => loadBlob(e.target.files[0]);
+  document.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+  document.addEventListener('dragleave', () => $('drop').classList.remove('over'));
+  document.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); loadBlob(e.dataTransfer.files[0]); });
+  document.addEventListener('paste', e => { for (const it of e.clipboardData.items) if (it.type.startsWith('image/')) return loadBlob(it.getAsFile()); });
+  $('testpic').onclick = () => setImage(testPicture(), 'test-picture');
+  $('toCommands').onclick = () => {
+    if (!lastTrace) return;
+    $('program').value = lastTrace.commands; $('demo').value = '';
+    setMode('program'); go(false);
+  };
+  for (const k of imgRanges) $(k).addEventListener('input', () => { imgApply({}); later(); });
+  for (const k of imgSelects.concat(imgChecks)) $(k).addEventListener('change', later);
+  $('imgReset').onclick = () => { imgApply(IMG_DEF); go(false); };
   $('program').addEventListener('input', later);
   $('text').addEventListener('input', later);
   $('sampletext').onclick = () => { $('text').value = SAMPLE_TEXT; go(true); };
@@ -323,8 +466,8 @@
   $('program').value = (saved && typeof saved.program === 'string' && saved.program.trim()) ? saved.program : (first ? first.source : '');
   if (!saved && first) { $('demo').value = first.id; $('machine').value = first.machine || 'c1520'; }
   $('text').value = (saved && typeof saved.text === 'string' && saved.text.trim()) ? saved.text : SAMPLE_TEXT;
-  setMode(saved && saved.mode === 'text' ? 'text' : 'program');
-  go(true);
+  if (saved && saved.mode === 'image') setImage(testPicture(), 'test-picture');
+  else { setMode(saved && saved.mode === 'text' ? 'text' : 'program'); go(true); }
 })();
 </script>
 </body>

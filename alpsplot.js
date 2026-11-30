@@ -775,6 +775,7 @@
     const log = [];
     if (job.powerOn) dev.powerOn();
     if (job.kind === 'text') runText(job.source || '', dev);
+    else if (job.kind === 'commands') runCommands(job.source || '', dev);
     else {
       const kind = detectKind(job.source || '');
       if (kind === 'basic') {

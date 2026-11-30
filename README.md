@@ -1,6 +1,6 @@
 # AlpsPlot
 
-AlpsPlot emulates the little **Alps four-pen plotter mechanism**: the one inside the Commodore 1520, Atari 1020, Tandy/Radio Shack CGP-115, Oric MCP-40 and Sharp MZ-700, plus the narrower version in the Sharp CE-150 / Tandy PC-2. You run a BASIC program or type text, and AlpsPlot draws what the plotter would draw: ballpoint ink on a 4½″ roll, one pen stroke at a time. Turn on **Watch it plot** to see the carriage run along the rail and shuffle off to the left to change pens.
+AlpsPlot emulates the little **Alps four-pen plotter mechanism**: the one inside the Commodore 1520, Atari 1020, Tandy/Radio Shack CGP-115, Oric MCP-40 and Sharp MZ-700, plus the narrower version in the Sharp CE-150 / Tandy PC-2. You run a BASIC program, type text or drop in a picture, and AlpsPlot draws what the plotter would draw: ballpoint ink on a 4½″ roll, one pen stroke at a time. Turn on **Watch it plot** to see it work as the real mechanism does. The pens only travel across, on a fixed rail, while the rollers move the paper up and down past them; to change pens, the carriage shuffles off to the left.
 
 **Try it online: [factus10.github.io/alps-plotter](https://factus10.github.io/alps-plotter/)**
 
@@ -52,6 +52,20 @@ Or open `index.html` from a local copy (no build step). It is a sibling of [Okif
 **Without line numbers**, each line is a plot command in the 1020/CGP letter language (`M D R J I H C L S Q P X A`), or `T text` for a line of text. **Text** mode takes plain text with `{red}`, `{size=4}`, `{cols=20}` and `{dash=3}` tags.
 
 The demos in `demos/` include the 1520 manual's circles, rotating triangle and spiral, the CGP-115 manual's axes, the MZ-700 manual's spokes, and the PC-2 manual's text directions and character sizes. After editing them, run `node tools/build-demos.mjs` so that `demos.js` (which the page loads) picks up the change.
+
+## Images
+
+The **Image** tab reduces a picture to a pen drawing in the four colours, roughly the way plotter owners did it by hand ([alpsplot-image.js](alpsplot-image.js)):
+
+1. The picture is averaged onto a grid of 0.2–0.8 mm cells.
+2. For each cell, the hue picks the pen. Greys and very dark colours take black. Colours with no pen of their own, such as yellow and orange, take the nearest pen.
+3. The lightness picks a shade, matched against what that pen's hatching really looks like on the paper: hatching, then closer hatching, then crossed. Pale areas stay as bare paper.
+4. A majority filter cleans up speckle. Each pen hatches at its own angle, so overlapping areas don't make moiré.
+5. Each area is outlined with marching squares, simplified into long strokes, and drawn in its own pen or in black.
+
+The drawing comes out as ordinary plot commands, so every machine can plot it. **Edit as commands** puts them in the Program tab, where you can edit them or save them for the command line.
+
+Pictures with large areas of flat colour work best. Thin line art and small text break up, because tracing works on areas, not centre lines.
 
 ## Command line
 
