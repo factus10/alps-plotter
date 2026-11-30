@@ -21,6 +21,8 @@ Or open `index.html` from a local copy (no build step). It is a sibling of [Okif
 
 ## Programs
 
+**[PROGRAMMING.md](PROGRAMMING.md) is a guide to programming the plotter.** It covers the coordinates, the pens, the plot commands, each machine's BASIC, and recipes, with examples that run in AlpsPlot. `node tools/check-guide.mjs` runs every example in it through the emulator. The summary below is a quick reference.
+
 **BASIC with line numbers** runs much as it would on the machine. The interpreter is small but covers what the manual programs use: FOR/NEXT, GOSUB, IF/THEN, DATA, arrays, SIN/COS/…, string functions, and C64-style crunched lines such as `FORI=0TO360`.
 
 - **Commodore 1520:** `OPEN lf,6,sa` and `PRINT#lf,…` to the secondary addresses:
